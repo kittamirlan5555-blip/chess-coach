@@ -23,6 +23,7 @@
     BOOK = { names: b.names, m: new Map(b.pos.split(' ').map(x => { const [h, i] = x.split(':'); return [h, i === '' ? -1 : +i]; })) };
   }
 
+  const isBook = fen => !!BOOK && BOOK.m.has(bookKey(fen));
   function family(san) {
     const w = san.filter((_, i) => i % 2 === 0), b = san.filter((_, i) => i % 2 === 1);
     const W = w.slice(0, 3), B = b.slice(0, 2);
@@ -61,7 +62,7 @@
       if (k === undefined) { g.exit = { ply: i - 1, mine: (i % 2 === 1) === g.w }; break; }
       if (k >= 0) g.line = BOOK.names[k];
     }
-    if (g.ev) { g.err = []; for (let i = 0; i < g.san.length; i++) if ((i % 2 === 0) === g.w) { const e = explain(g, i, Chess); if (e) g.err.push(e); } }
+    if (g.ev) { g.err = []; for (let i = 0; i < g.san.length; i++) if ((i % 2 === 0) === g.w) { const e = explain(g, i, Chess); if (e) g.err.push(e); } rateGame(g, Chess); }
     return g;
   }
 
@@ -152,6 +153,32 @@
     const phase = isEnd(fen) ? 'end' : i < 20 ? 'open' : 'mid';
     return { i, k, d: Math.round(d), big: d >= 20, t, why, best: bm.san, bu, line: sanLine(fen, pvb, 5, Chess), a, b, phase };
   }
+  // Качество хода. h: шанс в процентах, что этот ход нашёл бы человек 1100 (Maia), если посчитан
+  const MARK = {
+    brill: ['!!', 'Бриллиант', '#12a5a0'], great: ['!', 'Сильный ход', '#3f7fd0'], best: ['★', 'Лучший ход', '#2f9e5b'], fine: ['✓', 'Отличный ход', '#5fae5a'], good: ['•', 'Хороший ход', '#8aa86a'],
+    book: ['≡', 'Теория', '#a98153'], inacc: ['?!', 'Неточность', '#d9a514'], mist: ['?', 'Ошибка', '#e07b2c'], miss: ['×', 'Упущено', '#e4574c'], blun: ['??', 'Зевок', '#c22d2d']
+  };
+  // настоящая жертва: соперник может забрать фигуру, и это не равный размен
+  function sacrifice(aft, mv, Chess) {
+    const ch = new Chess(aft), me = mv.color, got = mv.captured ? VAL[mv.captured] : 0; let top = 0, what = null;
+    for (const m of ch.moves({ verbose: true })) { if (!m.captured || VAL[m.captured] < 3) continue; const back = ch.attackers(m.to, me).length, loss = VAL[m.captured] - (back ? VAL[m.piece] || 9 : 0) - got; if (loss > top) { top = loss; what = m; } }
+    if (top < 2 || mv.promotion) return null;
+    // фигуру отдали именно этим ходом, или оставили под боем ради удара посильнее
+    return what.to === mv.to || top >= 8 || (what.captured === 'q' && top >= 3 && (mv.captured || /[+#]/.test(mv.san))) ? { loss: top, piece: what.captured, sq: what.to } : null;
+  }
+  function rateMove({ a, b, mv, bu, fen, aft, book, err, h, prev }, Chess) { // a, b: оценка до и после глазами ходившего
+    const d = wp(a) - wp(b), u = mv.from + mv.to + (mv.promotion || ''), top = u === bu || mv.san.includes('#');
+    if (book) return 'book'; if (d >= 12 && err && (err.k === 'free' || err.k === 'missmate')) return 'miss'; if (d >= 20) return 'blun'; if (d >= 12) return 'mist'; if (d >= 7) return 'inacc';
+    const back = prev && prev.captured && prev.to === mv.to;
+    if (d < 3 && !back && a < 700 && b >= -30 && mv.piece !== 'k') { const n = new Chess(fen).moves().length; if (n > 3 && (b >= 100 || !isEnd(fen)) && sacrifice(aft, mv, Chess)) return 'brill'; }
+    if (top && h != null && h <= 8 && !back && Math.abs(a) < 600 && b > -150 && new Chess(fen).moves().length > 4) return 'great';
+    return top || d < 1 ? 'best' : d < 3 ? 'fine' : 'good';
+  }
+  const QK = { brill: 'B', great: 'G', best: '1', fine: '2', good: '3', book: 'T', inacc: 'i', mist: 'm', miss: 'x', blun: 'b' }, KQ = Object.fromEntries(Object.entries(QK).map(([a, b]) => [b, a]));
+  const accuracy = (g, white) => { let s = 0, n = 0; for (let i = white ? 0 : 1; i < g.san.length; i += 2) { const z = white ? 1 : -1, d = Math.max(0, wp(g.ev[i] * z) - wp(g.ev[i + 1] * z)); s += Math.max(0, Math.min(100, 103.1668 * Math.exp(-.04354 * d) - 3.1669)); n++; } return n ? Math.round(s / n) : 0; };
+  // ход словами: «слон бьёт слона на d2»
+  const words = m => m.san.startsWith('O-O-O') ? 'длинная рокировка' : m.san.startsWith('O-O') ? 'короткая рокировка' : `${NOM[m.piece]} ${m.captured ? `бьёт ${ACC[m.captured]} на` : 'идёт на'} ${m.to}${m.promotion ? `, превращается в ${ACC[m.promotion]}` : ''}${m.san.includes('#') ? ', мат' : m.san.includes('+') ? ', шах' : ''}`;
+  function rateGame(g, Chess, force) { if (g.qs && !force) { g.q = [...g.qs].map(c => KQ[c]); return g; } const end = g.exit ? g.exit.ply : g.san.length; g.q = g.san.map((_, i) => { const s = g.fens[i].split(' ')[1] === 'w' ? 1 : -1; return rateMove({ a: g.ev[i] * s, b: g.ev[i + 1] * s, mv: g.mv[i], bu: (g.pv[i] || '').split(' ')[0], fen: g.fens[i], aft: g.fens[i + 1], book: i < end && i < 24, err: g.err.find(e => e.i === i), h: g.h?.[i], prev: g.mv[i - 1] }, Chess); }); g.qs = g.q.map(k => QK[k]).join(''); return g; }
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const fmt = e => Math.abs(e) >= 9000 ? (e > 0 ? '' : '−') + 'М' + (10000 - Math.abs(e)) : (e > 0 ? '+' : e < 0 ? '−' : '') + (Math.abs(e) / 100).toFixed(1);
   // Точное описание доски для ИИ-тренера: кто где стоит, кто под боем, какие линии открыты
@@ -164,5 +191,5 @@
     return out.join('\n');
   }
 
-  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd, board };
+  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd, board, MARK, rateMove, rateGame, sacrifice, accuracy, words, isBook, NOM, ACC };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

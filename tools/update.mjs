@@ -16,6 +16,10 @@ for (const u of months) { const J = (await get(u)).games.filter(g => g.rules ===
 const oldest = games.length >= KEEP ? Math.min(...games.map(g => g.t)) : 0; let n = 0;
 for (const g of fresh) { if (g.t < oldest) continue; const ch = new Chess(); g.ev = []; g.pv = []; for (let i = 0; i <= g.san.length; i++) { const [e, v] = await run(ch.fen()); g.ev.push(e); g.pv.push(v); if (i < g.san.length) ch.move(g.san[i]); } games.push(g); n++; console.log(n, g.op, g.s); }
 p.kill(); games.sort((a, b) => a.t - b.t); games = games.slice(-KEEP); hist.sort((a, b) => a.t - b.t);
+// качество ходов: насколько трудно найти лучший ход человеку 1100 (Maia), потом метки
+const net = globalThis.fetch; globalThis.fetch = async u => { if (/^https?:/.test(u)) return net(u); const b = fs.readFileSync(u); return { json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+vm.runInThisContext(fs.readFileSync('js/maia.js', 'utf8')); Core.setBook(load('data/book.json'));
+for (const g of games) { const { h, qs, ...z } = g, x = Core.prepare({ ...z }, Chess); if (!h) { g.h = []; for (let i = 0; i < g.san.length; i++) { const s = i % 2 ? -1 : 1, m = x.mv[i], u = m.from + m.to + (m.promotion || ''), pr = x.mv[i - 1]; let v = null; if (u === (g.pv[i] || '').split(' ')[0] && !(x.exit && i < x.exit.ply) && Math.abs(g.ev[i]) < 600 && g.ev[i + 1] * s > -150 && !(pr?.captured && pr.to === m.to)) v = Math.round(100 * (await Maia.policy(1100, x.fens.slice(Math.max(0, i - 11), i + 1))).find(l => l.move.san === m.san).p); g.h.push(v); } } x.h = g.h; g.qs = Core.rateGame(x, Chess, true).qs; }
 const save = (f, v) => { const s = JSON.stringify(v); if (load(f, null) === null || JSON.stringify(load(f)) !== s) fs.writeFileSync(f, s); };
 save('data/games.json', games); save('data/history.json', hist); if (n) save('data/meta.json', { nick: low(NICK), at: Date.now(), added: n });
 console.log(`Добавлено: ${n}, всего разобрано: ${games.length}, в истории: ${hist.length}`); process.exit(0);
