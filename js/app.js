@@ -357,7 +357,7 @@ async function loadGames() {
   if (n === 'deqoon') for (const g of SEED) { L.push(g); seeds.add(g.id); have.add(g.san.join(' ')); }
   for (const g of await DB.get('games:' + n) || []) if (!have.has(g.san.join(' '))) L.push(g);
   L.sort((a, b) => a.t - b.t); const add = g => { try { G.push(C.prepare({ ...g }, Chess)); } catch { } }; L.slice(-40).forEach(add); G.sort((a, b) => a.t - b.t);
-  const old = L.slice(0, -40).reverse(); (async () => { while (old.length && id === later) { const t = performance.now(); while (old.length && performance.now() - t < 25) add(old.shift()); await wait(8); } if (id !== later) return; G.sort((a, b) => a.t - b.t); if (L.length > 40 && /^#?(today|habits|games)?$/.test(location.hash)) route(); })();
+  const old = L.slice(0, -40).reverse(); (async () => { while (old.length && id === later) { const t = performance.now(); while (old.length && performance.now() - t < 25) add(old.shift()); await wait(8); } if (id !== later) return; G.sort((a, b) => a.t - b.t); if (L.length > 40 && /^#?(today|habits|games|album.*)?$/.test(location.hash)) route(); })();
   const h = await DB.get('hist:' + nick()) || []; H = n === 'deqoon' && HIST.length >= h.length ? HIST : h;
 }
 
