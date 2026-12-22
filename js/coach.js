@@ -7,8 +7,8 @@
   const SYS = 'Ты шахматный тренер. Ученик играет на уровне 900–1200 и хочет дойти до 2000. Отвечай по-русски, на «ты», просто и коротко: 3–6 предложений, без заголовков и списков. Объясняй идею и план: какая угроза, какая фигура стоит плохо, какая линия открывается. Опирайся только на факты и варианты движка из сообщения. Называй только те фигуры, поля, диагонали и вертикали, которые есть в описании доски: оно точное. Не приписывай ходам взятий и угроз, которых там нет. Если факта нет, так и скажи.';
   let claude = null; const ready = window.claude?.use ? Promise.race([window.claude.use('sample').then(s => claude = s).catch(() => null), new Promise(r => setTimeout(r, 9000))]) : Promise.resolve();
   const cfg = () => LS.get('llm', { p: 'gemini', key: '', model: '' });
-  async function api(c, path, body) {
-    const r = await fetch(P[c.p].url + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + c.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+  async function api(c, path, body, ms = 30000) {
+    const r = await fetch(P[c.p].url + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + c.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(ms) }).catch(e => { throw e.name === 'TimeoutError' ? Error('Тренер думает слишком долго, попробуй ещё раз.') : e; });
     if (!r.ok) throw Error({ 400: 'Ключ не подошёл.', 401: 'Ключ не подошёл.', 403: 'Ключ не подошёл или закрыт доступ.', 404: 'Модель больше не доступна, проверь ключ ещё раз в настройках.', 429: 'Бесплатный лимит на сейчас закончился. Попробуй позже.' }[r.status] || `Тренер не ответил (${r.status}).`);
     return r.json();
   }
@@ -19,10 +19,10 @@
       let m; for (const re of P[p].like) { m = ids.filter(i => re.test(i)).sort((a, b) => /preview|exp/.test(a) - /preview|exp/.test(b) || b.localeCompare(a, 'en', { numeric: true }))[0]; if (m) break; }
       if (!m) throw Error('Не нашёл подходящую модель.'); c.model = m; await this.raw(c, [{ role: 'user', content: 'Ответь одним словом: готов' }]); LS.set('llm', c); return m;
     },
-    async raw(c, messages, model = c.model) { const j = await api(c, '/chat/completions', { model, messages, temperature: .2 }); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[`*#]+/g, '').trim(); },
+    async raw(c, messages, model = c.model, smart) { const j = await api(c, '/chat/completions', { model, messages, temperature: .2, ...(smart ? { reasoning_effort: 'low' } : {}) }, smart ? 9000 : 30000); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[`*#]+/g, '').trim(); },
     async best(c) { // самая сильная бесплатная модель; лимит у неё маленький, поэтому обычная остаётся запасной
       if (c.smart === undefined && P[c.p].smart) { try { c.smart = (await api(c, '/models')).data.map(m => m.id.replace(/^models\//, '')).filter(i => P[c.p].smart.test(i)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0] || ''; } catch { c.smart = ''; } LS.set('llm', c); } return c.smart; },
-    async say(messages) { const c = cfg(), day = dayNo(), s = LS.get('smartOff', 0) === day ? '' : await this.best(c); if (s) try { const t = await this.raw(c, messages, s); if (t) return t; } catch (e) { if (/лимит/.test(e.message)) LS.set('smartOff', day); } return this.raw(c, messages); },
+    async say(messages) { const c = cfg(), day = dayNo(), s = LS.get('smartOff', 0) === day ? '' : await this.best(c); if (s) try { const t = await this.raw(c, messages, s, true); if (t) return t; } catch (e) { if (/лимит/.test(e.message)) LS.set('smartOff', day); } return this.raw(c, messages); },
     // сверяем ответ с доской: фигуры на полях и линии должны существовать
     errors(text, fens = []) {
       if (!fens.length) return []; const on = new Set(), sl = new Set(), bad = [], T = { фер: 'q', лад: 'r', сло: 'b', кон: 'n', кор: 'k', пеш: 'p' };
