@@ -1,0 +1,22 @@
+name: Нормы по рейтингам
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/norms.py, .github/workflows/norms.yml]
+permissions:
+  contents: write
+concurrency: data
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q chess
+      - run: (curl -sfL https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst | zstd -dc 2>/dev/null || true) | python3 tools/norms.py
+      - run: |
+          git config user.name "chess-coach"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/norms.json
+          git diff --cached --quiet || git commit -m "Нормы по рейтингам"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
