@@ -4,7 +4,16 @@
     gemini: { name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'https://aistudio.google.com/apikey', smart: /^gemini-[\d.]+-flash$/, like: [/flash-lite/, /flash/], bad: /image|tts|audio|live|embedding|vision|robot|computer/ },
     groq: { name: 'Groq', url: 'https://api.groq.com/openai/v1', key: 'https://console.groq.com/keys', like: [/gpt-oss-120b/, /qwen/, /llama.*70b/, /gpt-oss/, /llama/], bad: /whisper|guard|tts|orpheus|safeguard|compound/ }
   };
-  const SYS = 'Ты шахматный тренер. Ученик играет на уровне 900–1200 и хочет дойти до 2000. Отвечай по-русски, на «ты», просто и коротко: 3–6 предложений, без заголовков и списков. Объясняй идею и план: какая угроза, какая фигура стоит плохо, какая линия открывается. Опирайся только на факты и варианты движка из сообщения. Называй только те фигуры, поля, диагонали и вертикали, которые есть в описании доски: оно точное. Не приписывай ходам взятий и угроз, которых там нет. Если факта нет, так и скажи.';
+  const SYS = `Ты сильный шахматный тренер, объясняешь живо и точно, как гроссмейстер ученику. Ученик играет на уровне 900–1200 и хочет дойти до 2000. Говори по-русски, на «ты».
+Как отвечать:
+1. Первым предложением отвечай прямо на вопрос. Не пересказывай, что произошло: ученик это видел.
+2. Объясняй через «если… то…»: назови конкретный ход, что ответит соперник и что в итоге потеряно. Бери варианты только из раздела «Что было бы иначе», он посчитан движком.
+3. Если ученик спрашивает, почему не сыграли иначе, найди этот ход в списке и покажи, чем он хуже или что он тоже проигрывал.
+4. Если в данных отмечено, что ход ученика или его идея лучше сыгранного, прямо скажи, что он прав.
+5. В конце одна мысль, которую можно применить в своих партиях.
+Длина 3–6 предложений, без заголовков, списков и звёздочек. Ходы пиши как в списке (Kd1, Nxa1) и сразу поясняй словами.
+Называй только фигуры, поля и линии из описания. Следи, чья фигура и кому шах. Если ответа в данных нет, скажи честно.
+Пример. Вопрос: «зачем бить коня ферзём, если можно уйти королём?» Хороший ответ: «Ты верно заметил, уйти было меньшим злом. Конь на c2 дал вилку: шах королю и удар по ладье a1. Если Kd1, чёрные берут ладью: Nxa1, и белые остаются без ладьи. А после Qxc2 Bxc2 они отдали целого ферзя за коня, потому что c2 прикрывал слон с f5. Вилка выигрывала в любом случае, вопрос был только в цене. Запомни: прежде чем бить фигуру, которая дала вилку, проверь, чем она защищена.»`;
   let claude = null; const ready = window.claude?.use ? Promise.race([window.claude.use('sample').then(s => claude = s).catch(() => null), new Promise(r => setTimeout(r, 9000))]) : Promise.resolve();
   const cfg = () => LS.get('llm', { p: 'gemini', key: '', model: '' });
   async function api(c, path, body, ms = 30000) {
@@ -19,7 +28,7 @@
       let m; for (const re of P[p].like) { m = ids.filter(i => re.test(i)).sort((a, b) => /preview|exp/.test(a) - /preview|exp/.test(b) || b.localeCompare(a, 'en', { numeric: true }))[0]; if (m) break; }
       if (!m) throw Error('Не нашёл подходящую модель.'); c.model = m; await this.raw(c, [{ role: 'user', content: 'Ответь одним словом: готов' }]); LS.set('llm', c); return m;
     },
-    async raw(c, messages, model = c.model, smart) { const j = await api(c, '/chat/completions', { model, messages, temperature: .2, ...(smart ? { reasoning_effort: 'low' } : {}) }, smart ? 9000 : 30000); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[`*#]+/g, '').trim(); },
+    async raw(c, messages, model = c.model, smart) { const j = await api(c, '/chat/completions', { model, messages, temperature: .2, ...(smart ? { reasoning_effort: 'low' } : {}) }, smart ? 16000 : 30000); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[`*#]+/g, '').trim(); },
     async best(c) { // самая сильная бесплатная модель; лимит у неё маленький, поэтому обычная остаётся запасной
       if (c.smart === undefined && P[c.p].smart) { try { c.smart = (await api(c, '/models')).data.map(m => m.id.replace(/^models\//, '')).filter(i => P[c.p].smart.test(i)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0] || ''; } catch { c.smart = ''; } LS.set('llm', c); } return c.smart; },
     async say(messages) { const c = cfg(), day = dayNo(), s = LS.get('smartOff', 0) === day ? '' : await this.best(c); if (s) try { const t = await this.raw(c, messages, s, true); if (t) return t; } catch (e) { if (/лимит/.test(e.message)) LS.set('smartOff', day); } return this.raw(c, messages); },

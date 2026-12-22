@@ -191,5 +191,13 @@
     return out.join('\n');
   }
 
-  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd, board, MARK, rateMove, rateGame, sacrifice, accuracy, words, isBook, NOM, ACC };
+  // итог варианта словами: кто что забрал, чем кончилось
+  function outcome(fen, pv, ev, Chess) {
+    const ch = new Chess(fen), N = { w: 'белые', b: 'чёрные' }, got = { w: [], b: [] }, us = pv.split(' ').filter(Boolean).slice(0, 5); let n = 0;
+    for (const u of us) { let m; try { m = ch.move(uci(u)); } catch { break; } n++; if (m.captured) got[m.color].push(ACC[m.captured]); if (m.promotion) got[m.color].push('новую фигуру (превращение)'); }
+    if (Math.abs(ev) >= 9000) return `${ev > 0 ? 'белые' : 'чёрные'} ставят мат${10000 - Math.abs(ev) > 1 ? ` в ${10000 - Math.abs(ev)} ${10000 - Math.abs(ev) < 5 ? 'хода' : 'ходов'}` : ''}`;
+    const t = ['w', 'b'].filter(c => got[c].length).map(c => `${N[c]} забирают ${got[c].join(', ')}`).join('; '), a = Math.abs(ev); return `${t || 'взятий нет'}; ${a < 60 ? 'позиция равная' : `${ev > 0 ? 'у белых' : 'у чёрных'} ${a < 150 ? 'чуть лучше' : a < 350 ? 'заметный перевес' : 'выигранная позиция'}`}`;
+  }
+
+  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd, board, outcome, MARK, rateMove, rateGame, sacrifice, accuracy, words, isBook, NOM, ACC };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
