@@ -5,7 +5,9 @@ on:
     paths: [tools/traps.py, .github/workflows/traps.yml]
 permissions:
   contents: write
-concurrency: traps
+concurrency:
+  group: traps
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
