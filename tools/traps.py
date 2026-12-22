@@ -9,19 +9,14 @@ wp = lambda c: 100 / (1 + math.exp(-0.00368208 * max(-1000, min(1000, c))))
 ev = lambda s: (-1000 if s.startswith("#-") else 1000) if s[0] == "#" else float(s) * 100
 pos = collections.defaultdict(lambda: [0, collections.Counter(), collections.Counter()])  # (дебют, позиция): всего, ходы, пути
 drop = collections.defaultdict(lambda: [0, 0.])
-hdr, n, cnt = {}, 0, collections.Counter()
+n, cnt = 0, collections.Counter(); seen = 0
 for line in io.TextIOWrapper(sys.stdin.buffer, "utf8", errors="ignore"):
-    if line[0] == "[":
-        k, _, v = line[1:].partition(" "); hdr[k] = v.strip()[1:-2]; continue
-    if len(line) < 5: continue
-    h, hdr = hdr, {}
-    if "%eval" not in line: continue
-    f = next((v for k, v in FAM.items() if h.get("Opening", "").startswith(k)), None)
-    if not f and "London" in h.get("Opening", ""): f = "Лондонская"
-    if not f or cnt[f] >= (25000 if f in ("Каро-Канн", "Шотландская") else 9000): continue
-    try:
-        if not (900 <= int(h["WhiteElo"]) <= 1800 and 900 <= int(h["BlackElo"]) <= 1800): continue
-    except (KeyError, ValueError): continue
+    p4 = line.rstrip("\n").split("\t")
+    if len(p4) != 4: continue
+    seen += 1; o, line = p4[2], p4[3]
+    f = next((v for k, v in FAM.items() if o.startswith(k)), None)
+    if not f and "London" in o: f = "Лондонская"
+    if not f or cnt[f] >= (60000 if f in ("Каро-Канн", "Шотландская") else 20000): continue
     evs = re.findall(r"\[%eval ([^\]]+)\]", line)[:18]
     san = re.sub(r"\{[^}]*\}|\d+\.+|1-0|0-1|1/2-1/2|\*|[?!]", " ", line).split()[:18]
     if len(san) < 8 or len(evs) < len(san): continue
@@ -33,12 +28,13 @@ for line in io.TextIOWrapper(sys.stdin.buffer, "utf8", errors="ignore"):
             d = drop[(key, s)]; d[0] += 1; d[1] += wp(prev * sg) - wp(e * sg); b.push_san(s); prev = e
     except ValueError: continue
     if n % 20000 == 0: print(n, dict(cnt), file=sys.stderr)
-    if n >= 170000 or time.time() - T0 > 1500: break
-print("партий", n, dict(cnt), file=sys.stderr)
+    if time.time() - T0 > 2000 or (cnt["Шотландская"] >= 40000 and n > 300000): break
+print("партий", n, seen, dict(cnt), file=sys.stderr)
+json.dump(dict(n=n, seen=seen, sec=round(time.time() - T0), by=cnt), open("data/traps_info.json", "w"), ensure_ascii=False)
 cand = collections.defaultdict(list)
 for (key, s), (m, t) in drop.items():
     tot = pos[key][0]
-    if m >= 25 and t / m >= 15 and m / tot >= .05 and tot >= 60: cand[key[0]].append((m * (t / m), key, s, m, tot, t / m))
+    if m >= 25 and t / m >= 14 and m / tot >= .04 and tot >= 80: cand[key[0]].append((m * (t / m), key, s, m, tot, t / m))
 eng = chess.engine.SimpleEngine.popen_uci(sys.argv[1] if len(sys.argv) > 1 else "/usr/games/stockfish")
 eng.configure({"Threads": 4, "Hash": 512})
 out = []
