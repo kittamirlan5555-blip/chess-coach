@@ -154,5 +154,15 @@
   }
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const fmt = e => Math.abs(e) >= 9000 ? (e > 0 ? '' : '−') + 'М' + (10000 - Math.abs(e)) : (e > 0 ? '+' : e < 0 ? '−' : '') + (Math.abs(e) / 100).toFixed(1);
-  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd };
+  // Точное описание доски для ИИ-тренера: кто где стоит, кто под боем, какие линии открыты
+  function board(fen, Chess) {
+    const ch = new Chess(fen), N = { w: 'Белые', b: 'Чёрные' }, out = [];
+    for (const c of ['w', 'b']) out.push(`${N[c]}: ${pieces(ch, c).map(p => NOM[p.type] + ' ' + p.square).join(', ')}.`);
+    for (const c of ['w', 'b']) { const h = pieces(ch, c).filter(p => p.type !== 'k').map(p => [p, ch.attackers(p.square, opp(c)), ch.attackers(p.square, c)]).filter(x => x[1].length); if (h.length) out.push(`Под боем у ${c === 'w' ? 'белых' : 'чёрных'}: ${h.map(([p, a, d]) => `${NOM[p.type]} ${p.square} (бьют ${a.map(q => NOM[ch.get(q).type] + ' ' + q).join(', ')}; ${d.length ? 'защищают ' + d.map(q => NOM[ch.get(q).type] + ' ' + q).join(', ') : 'никто не защищает'})`).join('; ')}.`); }
+    for (const c of ['w', 'b']) { const k = pieces(ch, c).find(p => p.type === 'k').square, f = k.charCodeAt(0), rk = +k[1], z = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = String.fromCharCode(f + a) + (rk + b); if ((a || b) && /^[a-h][1-8]$/.test(q)) { const at = ch.attackers(q, opp(c)); if (at.length) { const c2 = new Chess(fen); at.forEach(t => { try { c2.remove(t); } catch { } }); let more = []; try { more = c2.attackers(q, opp(c)).filter(t => !at.includes(t)); } catch { } z.push(`${q} (${at.map(t => NOM[ch.get(t).type] + ' ' + t).join(', ')}${more.length ? ', а за ними на той же линии ' + more.map(t => NOM[ch.get(t).type] + ' ' + t).join(', ') : ''})`); } } } if (z.length) out.push(`Рядом с ${c === 'w' ? 'белым' : 'чёрным'} королём соперник бьёт поля: ${z.join(', ')}.`); }
+    const op = [...'abcdefgh'].filter(f => ![1, 2, 3, 4, 5, 6, 7, 8].some(n => ch.get(f + n)?.type === 'p')); if (op.length) out.push(`Открытые линии: ${op.join(', ')}.`);
+    return out.join('\n');
+  }
+
+  root.Core = { KIND, wp, uci, prepare, explain, purpose, sanLine, setBook, bookKey, family, fmt, mat, isEnd, board };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

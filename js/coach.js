@@ -1,10 +1,10 @@
 // Тренер-LLM. Бесплатный ключ Gemini или Groq хранится в браузере и уходит только самому провайдеру.
 (function () {
   const P = {
-    gemini: { name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'https://aistudio.google.com/apikey', like: [/flash-lite/, /flash/], bad: /image|tts|audio|live|embedding|vision|robot|computer/ },
+    gemini: { name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'https://aistudio.google.com/apikey', smart: /^gemini-[\d.]+-flash$/, like: [/flash-lite/, /flash/], bad: /image|tts|audio|live|embedding|vision|robot|computer/ },
     groq: { name: 'Groq', url: 'https://api.groq.com/openai/v1', key: 'https://console.groq.com/keys', like: [/gpt-oss-120b/, /qwen/, /llama.*70b/, /gpt-oss/, /llama/], bad: /whisper|guard|tts|orpheus|safeguard|compound/ }
   };
-  const SYS = 'Ты шахматный тренер. Ученик играет на уровне 900–1200 и хочет дойти до 2000. Отвечай по-русски, на «ты», просто и коротко: 3–6 предложений, без заголовков и списков. Объясняй идею и план: какая угроза, какая фигура стоит плохо, какая линия открывается. Опирайся только на факты и варианты движка из сообщения. Если факта нет, так и скажи, свои варианты не выдумывай.';
+  const SYS = 'Ты шахматный тренер. Ученик играет на уровне 900–1200 и хочет дойти до 2000. Отвечай по-русски, на «ты», просто и коротко: 3–6 предложений, без заголовков и списков. Объясняй идею и план: какая угроза, какая фигура стоит плохо, какая линия открывается. Опирайся только на факты и варианты движка из сообщения. Называй только те фигуры, поля, диагонали и вертикали, которые есть в описании доски: оно точное. Не приписывай ходам взятий и угроз, которых там нет. Если факта нет, так и скажи.';
   let claude = null; const ready = window.claude?.use ? Promise.race([window.claude.use('sample').then(s => claude = s).catch(() => null), new Promise(r => setTimeout(r, 9000))]) : Promise.resolve();
   const cfg = () => LS.get('llm', { p: 'gemini', key: '', model: '' });
   async function api(c, path, body) {
@@ -19,11 +19,24 @@
       let m; for (const re of P[p].like) { m = ids.filter(i => re.test(i)).sort((a, b) => /preview|exp/.test(a) - /preview|exp/.test(b) || b.localeCompare(a, 'en', { numeric: true }))[0]; if (m) break; }
       if (!m) throw Error('Не нашёл подходящую модель.'); c.model = m; await this.raw(c, [{ role: 'user', content: 'Ответь одним словом: готов' }]); LS.set('llm', c); return m;
     },
-    async raw(c, messages) { const j = await api(c, '/chat/completions', { model: c.model, messages }); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); },
-    async ask(facts, hist) { // hist: [{role, content}], последний вопрос от ученика
-      await ready; const h = hist.map((m, i) => i ? m : { ...m, content: facts + '\n\nВопрос ученика: ' + m.content });
-      if (claude) return (await claude([{ ...h[0], content: SYS + '\n\n' + h[0].content }, ...h.slice(1)], { modelTier: 'default' })).text;
-      if (!cfg().key) throw Error('nokey'); return this.raw(cfg(), [{ role: 'system', content: SYS }, ...h]);
+    async raw(c, messages, model = c.model) { const j = await api(c, '/chat/completions', { model, messages, temperature: .2 }); return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[`*#]+/g, '').trim(); },
+    async best(c) { // самая сильная бесплатная модель; лимит у неё маленький, поэтому обычная остаётся запасной
+      if (c.smart === undefined && P[c.p].smart) { try { c.smart = (await api(c, '/models')).data.map(m => m.id.replace(/^models\//, '')).filter(i => P[c.p].smart.test(i)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0] || ''; } catch { c.smart = ''; } LS.set('llm', c); } return c.smart; },
+    async say(messages) { const c = cfg(), day = dayNo(), s = LS.get('smartOff', 0) === day ? '' : await this.best(c); if (s) try { const t = await this.raw(c, messages, s); if (t) return t; } catch (e) { if (/лимит/.test(e.message)) LS.set('smartOff', day); } return this.raw(c, messages); },
+    // сверяем ответ с доской: фигуры на полях и линии должны существовать
+    errors(text, fens = []) {
+      if (!fens.length) return []; const on = new Set(), sl = new Set(), bad = [], T = { фер: 'q', лад: 'r', сло: 'b', кон: 'n', кор: 'k', пеш: 'p' };
+      for (const f of fens) f.split(' ')[0].split('/').forEach((row, i) => { let c = 0; for (const p of row) { if (/\d/.test(p)) { c += +p; continue; } const q = 'abcdefgh'[c] + (8 - i); on.add(p.toLowerCase() + q); if (/[qrb]/i.test(p)) sl.add(q); c++; } });
+      for (const m of text.matchAll(/(?<![а-яё])(ферз(?:ь|я|ю|ем|ём|е)|ладь(?:я|и|ю|ей|е)|ладье|слон(?:а|у|ом|е)?|кон(?:ь|я|ю|ём|ем|е)|корол(?:ь|я|ю|ём|ем|е)|пешк(?:а|и|у|ой|е))\s+(?:на\s+)?([a-h][1-8])(?!\s?[-–—])/gi)) if (!on.has(T[m[1].toLowerCase().slice(0, 3)] + m[2])) bad.push(m[0]);
+      for (const m of text.matchAll(/([a-h])([1-8])\s?[-–—]\s?([a-h])([1-8])/g)) { const x = m[1].charCodeAt(0), y = +m[2], dx = m[3].charCodeAt(0) - x, dy = m[4] - y, n = Math.max(Math.abs(dx), Math.abs(dy)); let ok = n && (!dx || !dy || Math.abs(dx) === Math.abs(dy)); if (ok) { ok = false; for (let i = 0; i <= n; i++) if (sl.has(String.fromCharCode(x + dx / n * i) + (y + dy / n * i))) ok = true; } if (!ok) bad.push(m[0]); }
+      return bad;
+    },
+    async ask(F, hist) { // F: {text, fens}; hist: [{role, content}], последний вопрос от ученика
+      await ready; if (typeof F === 'string') F = { text: F }; const h = hist.map((m, i) => i ? m : { ...m, content: F.text + '\n\nВопрос ученика: ' + m.content });
+      const go = async m => claude ? (await claude([{ ...m[0], content: SYS + '\n\n' + m[0].content }, ...m.slice(1)], { modelTier: 'default' })).text : this.say([{ role: 'system', content: SYS }, ...m]);
+      if (!claude && !cfg().key) throw Error('nokey'); let t = await go(h), bad = this.errors(t, F.fens);
+      if (bad.length) { t = await go([...h, { role: 'assistant', content: t }, { role: 'user', content: `Проверка по доске: этого на доске нет: ${[...new Set(bad)].join(', ')}. Перепиши ответ заново без ошибок, только по описанию доски. Про проверку не упоминай.` }]); bad = this.errors(t, F.fens); if (bad.length) t = t.split(/(?<=[.!?])\s+/).filter(z => !bad.some(b => z.includes(b))).join(' ') || 'Тут я не уверен в ответе. Посмотри вариант движка на доске.'; }
+      return t;
     }
   };
 })();
