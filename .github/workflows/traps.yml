@@ -1,0 +1,22 @@
+name: Ловушки в дебютах
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/traps.py, .github/workflows/traps.yml]
+permissions:
+  contents: write
+concurrency: traps
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q chess && sudo apt-get install -y -q stockfish
+      - run: (curl -sfL https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst | zstd -dc 2>/dev/null || true) | python3 tools/traps.py
+      - run: |
+          git config user.name "chess-coach"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/traps.json
+          git diff --cached --quiet || git commit -m "Ловушки обновлены"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 7; done
