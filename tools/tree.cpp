@@ -9,7 +9,7 @@
 struct Node { int par; char mv[8]; unsigned n, w, d, b; };
 static const char *ROOT[] = {"e4 c6", "e4 e5 Nf3", "e4 c5 c3", "e4 e6 d4 d5", "e4 d5 exd5", "e4 d6 d4", "e4 g6 d4", "e4 Nf6 e5", "d4 d5", nullptr};
 int main(int ac, char **av) {
-  const long MAXG = atol(av[1]); const int MAXS = atoi(av[2]); time_t t0 = time(0);
+  const long MAXG = atol(av[1]); const int MAXS = atoi(av[2]), MINN = ac > 3 ? atoi(av[3]) : 25; time_t t0 = time(0);
   static char in[1 << 24]; setvbuf(stdin, in, _IOFBF, sizeof in);
   std::vector<Node> N; N.push_back({-1, "", 0, 0, 0, 0}); std::unordered_map<unsigned long long, int> H; H.reserve(1 << 24);
   std::vector<std::string> names; std::unordered_map<std::string, int> id; char *l = 0; size_t cap = 0; ssize_t k; int w = 0, b = 0, tc = 0; long g = 0, used = 0;
@@ -31,5 +31,5 @@ int main(int ac, char **av) {
       N[x].n++; (res == 0 ? N[x].w : res == 1 ? N[x].d : N[x].b)++; c = x; }
   }
   fprintf(stderr, "партий %ld, подошло %ld, узлов %zu, %ld c\n", g, used, N.size(), (long)(time(0) - t0));
-  for (size_t i = 0; i < N.size(); i++) if (N[i].n >= 25) printf("%zu\t%d\t%s\t%u\t%u\t%u\t%u\n", i, N[i].par, N[i].mv, N[i].n, N[i].w, N[i].d, N[i].b);
+  for (size_t i = 0; i < N.size(); i++) if (N[i].n >= (unsigned)MINN) printf("%zu\t%d\t%s\t%u\t%u\t%u\t%u\n", i, N[i].par, N[i].mv, N[i].n, N[i].w, N[i].d, N[i].b);
 }
