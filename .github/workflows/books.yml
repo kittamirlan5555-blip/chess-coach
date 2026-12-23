@@ -1,0 +1,42 @@
+name: Дебютные книги
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/book.py, .github/workflows/books.yml]
+permissions:
+  contents: write
+concurrency:
+  group: books
+  cancel-in-progress: true
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        id: [ck, scotch, ruy, ital, petrov, phil, sic, french, scandi, pirc, d4]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q chess
+          curl -sfL https://github.com/official-stockfish/Stockfish/releases/latest/download/stockfish-ubuntu-x86-64-avx2.tar | tar x
+          mv $(find stockfish -type f -name 'stockfish-ubuntu*') /tmp/sf && chmod +x /tmp/sf
+          git fetch -q --depth 1 origin tree-data && git show FETCH_HEAD:tree.tsv.gz > /tmp/tree.tsv.gz
+          mkdir -p out && python3 tools/book.py ${{ matrix.id }} /tmp/tree.tsv.gz /tmp/sf out/${{ matrix.id }}.json
+        env:
+          THR: ${{ (matrix.id == 'ck' || matrix.id == 'scotch' || matrix.id == 'ruy' || matrix.id == 'ital' || matrix.id == 'petrov') && '0.003' || '0.007' }}
+          PLY: ${{ (matrix.id == 'ck' || matrix.id == 'scotch') && '20' || '18' }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "book-${{ matrix.id }}", path: out }
+  save:
+    needs: book
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: |
+          git config user.name "chess-coach"; git config user.email "actions@users.noreply.github.com"
+          cp -r out /tmp/out; git checkout --orphan book-data; git rm -rfq --cached .; rm -rf data/open; mkdir -p open; cp /tmp/out/*.json open/; git add -f open; git commit -qm "Дебютные книги"; git push -f origin book-data
