@@ -1,0 +1,21 @@
+name: Дерево быстро
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/tree.cpp, .github/workflows/tree2.yml]
+permissions:
+  contents: write
+concurrency:
+  group: tree2
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -march=native -o /tmp/tree tools/tree.cpp
+      - run: (curl -sfL --retry 3 https://database.lichess.org/standard/lichess_db_standard_rated_2026-10.pgn.zst | zstd -dc --long=31 2>/dev/null || true) | /tmp/tree 60000000 700 | gzip -9 > /tmp/tree.tsv.gz
+      - run: |
+          ls -la /tmp/tree.tsv.gz; git config user.name "chess-coach"; git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan tree-fast; git rm -rfq --cached .; cp /tmp/tree.tsv.gz tree.tsv.gz; git add -f tree.tsv.gz; git commit -qm "Дерево дебютов"; git push -f origin tree-fast
