@@ -2,7 +2,7 @@ name: Дебютные книги
 on:
   workflow_dispatch:
   push:
-    paths: [tools/book.py, .github/workflows/books.yml]
+    paths: [.github/workflows/books.yml]
 permissions:
   contents: write
 concurrency:
@@ -20,12 +20,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           pip install -q chess
-          curl -sfL https://github.com/official-stockfish/Stockfish/releases/latest/download/stockfish-ubuntu-x86-64-avx2.tar | tar x
-          mv $(find stockfish -type f -name 'stockfish-ubuntu*') /tmp/sf && chmod +x /tmp/sf
+          A=$(gh release view -R official-stockfish/Stockfish --json assets -q '.assets[].name' | grep -i 'ubuntu\|linux' | grep avx2 | head -1); echo "движок: $A"
+          (cd /tmp && gh release download -R official-stockfish/Stockfish -p "$A" -O sf.pkg && mkdir -p sfd && (tar xf sf.pkg -C sfd || (cd sfd && unzip -q ../sf.pkg)) && mv "$(find sfd -type f -size +20M | head -1)" sf && chmod +x sf && echo quit | ./sf) || (sudo apt-get install -y -q stockfish && cp /usr/games/stockfish /tmp/sf)
           git fetch -q --depth 1 origin tree-data && git show FETCH_HEAD:tree.tsv.gz > /tmp/tree.tsv.gz
           mkdir -p out && python3 tools/book.py ${{ matrix.id }} /tmp/tree.tsv.gz /tmp/sf out/${{ matrix.id }}.json
         env:
-          THR: ${{ (matrix.id == 'ck' || matrix.id == 'scotch' || matrix.id == 'ruy' || matrix.id == 'ital' || matrix.id == 'petrov') && '0.003' || '0.007' }}
+          GH_TOKEN: ${{ github.token }}
+          THR: ${{ (matrix.id == 'ck' || matrix.id == 'scotch' || matrix.id == 'ruy' || matrix.id == 'ital' || matrix.id == 'petrov') && '0.0015' || '0.004' }}
           PLY: ${{ (matrix.id == 'ck' || matrix.id == 'scotch') && '20' || '18' }}
       - uses: actions/upload-artifact@v4
         with: { name: "book-${{ matrix.id }}", path: out }
