@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: g++ -O3 -march=native -o /tmp/tree tools/tree.cpp
-      - run: (curl -sfL --retry 3 https://database.lichess.org/standard/lichess_db_standard_rated_${{ matrix.m }}.pgn.zst | zstd -dc --long=31 2>/dev/null || true) | /tmp/tree 60000000 1080 3 | gzip -9 > ${{ matrix.m }}.gz
+      - run: (curl -sfL --retry 3 https://database.lichess.org/standard/lichess_db_standard_rated_${{ matrix.m }}.pgn.zst | zstd -dc --long=31 2>/dev/null || true) | /tmp/tree 60000000 1080 2 | gzip -9 > ${{ matrix.m }}.gz
       - uses: actions/upload-artifact@v4
         with: { name: "tree-${{ matrix.m }}", path: "${{ matrix.m }}.gz" }
   merge:

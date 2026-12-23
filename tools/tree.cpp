@@ -11,7 +11,7 @@ static const char *ROOT[] = {"e4 c6", "e4 e5 Nf3", "e4 c5 c3", "e4 e6 d4 d5", "e
 int main(int ac, char **av) {
   const long MAXG = atol(av[1]); const int MAXS = atoi(av[2]), MINN = ac > 3 ? atoi(av[3]) : 25; time_t t0 = time(0);
   static char in[1 << 24]; setvbuf(stdin, in, _IOFBF, sizeof in);
-  std::vector<Node> N; N.push_back({-1, "", 0, 0, 0, 0}); std::unordered_map<unsigned long long, int> H; H.reserve(1 << 24);
+  std::vector<Node> N; N.push_back({-1, "", 0, 0, 0, 0}); std::unordered_map<unsigned long long, int> H; H.reserve(1 << 23);
   std::vector<std::string> names; std::unordered_map<std::string, int> id; char *l = 0; size_t cap = 0; ssize_t k; int w = 0, b = 0, tc = 0; long g = 0, used = 0;
   while ((k = getline(&l, &cap, stdin)) > 0) {
     if (l[0] == '[') { if (!strncmp(l, "[WhiteElo \"", 11)) w = atoi(l + 11); else if (!strncmp(l, "[BlackElo \"", 11)) b = atoi(l + 11); else if (!strncmp(l, "[TimeControl \"", 14)) tc = atoi(l + 14); continue; }
@@ -27,7 +27,7 @@ int main(int ac, char **av) {
     char *r = e - 1; while (r > l && (*r == '\n' || *r == ' ')) r--; int res = *r == '0' ? 0 : *r == '1' ? 2 : 1; if (*r == '2') res = 1;
     used++; int c = 0; N[0].n++;
     for (int i = 0; i < m; i++) { std::string s(M[i], L[i]); auto it = id.find(s); int v; if (it == id.end()) { v = names.size(); names.push_back(s); id[s] = v; } else v = it->second;
-      unsigned long long key = ((unsigned long long)c << 20) | v; auto h = H.find(key); int x; if (h == H.end()) { if (i > 5 && N[c].n < 12) break; x = N.size(); Node q{c, "", 0, 0, 0, 0}; strcpy(q.mv, s.c_str()); N.push_back(q); H[key] = x; } else x = h->second;
+      unsigned long long key = ((unsigned long long)c << 20) | v; auto h = H.find(key); int x; if (h == H.end()) { x = N.size(); Node q{c, "", 0, 0, 0, 0}; strcpy(q.mv, s.c_str()); N.push_back(q); H[key] = x; } else x = h->second;
       N[x].n++; (res == 0 ? N[x].w : res == 1 ? N[x].d : N[x].b)++; c = x; }
   }
   fprintf(stderr, "партий %ld, подошло %ld, узлов %zu, %ld c\n", g, used, N.size(), (long)(time(0) - t0));

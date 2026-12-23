@@ -13,7 +13,8 @@ PREF = {"ck": """e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7|e4 c6 d4 d5 
  "sic": "e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6 Bd3 Nc6 O-O|e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4|e4 c5 c3 Nc6 d4 cxd4 cxd4|e4 c5 c3 d6 d4|e4 c5 c3 e6 d4", "french": "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O Bg5",
  "scandi": "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2|e4 d5 exd5 Qxd5 Nc3 Qd8 d4|e4 d5 exd5 Qxd5 Nc3 Qd6 d4|e4 d5 exd5 Nf6 d4", "pirc": "e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2|e4 d6 d4 e5 Nf3|e4 d6 d4 g6 Nc3",
  "d4": "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O|d4 d5 c4 c6 cxd5 cxd5|d4 d5 c4 c6 e3 Nf6|d4 d5 c4 c6 Nc3 Nf6|d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O|d4 d5 Nf3 Nf6|d4 d5 e3 Nf6|d4 d5 Nc3 Nf6"}
-SIDE, ROOT = BOOKS[BOOK]; ATT = ["e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5"]  # ловушки с атакой на короля, а не с выигрышем фигуры
+SIDE, ROOT = BOOKS[BOOK]; FAME = {"ck": ["e4 c6 d4 d5 f3 dxe4 fxe4 e5 dxe5"]}  # известные ловушки: показывать, даже если попадаются редко
+ATT = ["e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5"]  # ловушки с атакой на короля, а не с выигрышем фигуры
 ME = chess.WHITE if SIDE == "w" else chess.BLACK
 VAL = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
 wp = lambda c: 100 / (1 + math.exp(-0.00368208 * max(-1000, min(1000, c))))
@@ -32,6 +33,8 @@ def epd(line):
     b = chess.Board()
     for s in line.split(): b.push_san(s)
     return b.epd()
+def epdm(b, s):
+    b = b.copy(stack=False); b.push_san(s); return b.epd()
 def settle(b, pv):  # материал в конце варианта, на тихой позиции
     b = b.copy(stack=False); s = [mat(b)]; cap = False
     for m in pv[:14]: cap = b.is_capture(m); b.push(m); s.append(mat(b))
@@ -101,14 +104,15 @@ def main():
         my = [i for i in front if N[i]["me"]]; nxt = []
         for i, r in zip(my, pool.map(mine, [(N[i]["b"].fen(), pref.get(N[i]["b"].epd()), pos.get(N[i]["b"].epd(), {}), mat(N[i]["b"])) for i in my], chunksize=1)):
             n = N[i]; h = pos.get(n["b"].epd(), {}); n.update(r); q = n["b"].copy(stack=False); q.push_san(r["m"]); n["k"] = [len(N)]; t = sum(v[0] for v in h.values()); w = h.get(r["m"], [0] * 4); n["n"] = t
+            if n["reach"] < THR and n["p"] >= 0 and wp(r["top"]) - wp(N[n["p"]]["e"]) < 13: N[n["p"]]["k"].remove(i); n["k"] = []; n["dead"] = 1; continue
             N.append(dict(k=[], b=q, p=i, reach=n["reach"], ply=n["ply"] + 1, me=False, m=r["m"], u=r["u"], e=r["e"], n=w[0], res=w[1:], pct=round(100 * w[0] / t, 1) if t else 0)); nxt.append(len(N) - 1)
         opp = [i for i in front if not N[i]["me"]] + nxt; front = []
         for i in opp:
             n = N[i]; h = pos.get(n["b"].epd(), {}); t = sum(v[0] for v in h.values())
-            if t < 60 or n["ply"] >= PLY: continue
-            for s, v in sorted(h.items(), key=lambda x: -x[1][0])[:9]:
+            if t < 60 or n["ply"] >= PLY or n["reach"] < THR: continue
+            for s, v in sorted(h.items(), key=lambda x: -x[1][0])[:14]:
                 p = v[0] / t; rc = n["reach"] * p
-                if v[0] < 25 or p < .025 or rc < THR: continue
+                if v[0] < 25 or p < .025 or rc < THR and (rc < THR / 12 or p < .04) and not any(epd(l) == epdm(n["b"], s) for l in FAME.get(BOOK, [])): continue
                 q = n["b"].copy(stack=False); q.push_san(s); m = n["b"].parse_san(s); n["k"].append(len(N)); N.append(dict(k=[], b=q, p=i, reach=rc, ply=n["ply"] + 1, me=True, m0=s, u0=m.uci(), pct=round(p * 100, 1), n0=v[0], res=v[1:])); front.append(len(N) - 1)
         print("уровень", len(N), "узлов", round(time.time() - T0), "c", flush=True)
     # ловушки: частый ход соперника, после которого я выигрываю минимум фигуру или ставлю мат
@@ -120,6 +124,8 @@ def main():
     for i, r in zip(C, pool.map(deep, [(N[i]["b"].fen(), mat(N[N[i]["p"]]["b"]), N[i]["u"]) for i in C], chunksize=1)):
         att = any(epd(l) == N[i]["b"].epd() for l in ATT)
         if r["e"] >= 9000 or (r["g"] >= 2 and r["e"] >= 170) or att: N[i]["trap"] = dict(r, a=1) if att else r
+    keep = [i for i, n in enumerate(N) if "dead" not in n]; idx = {o: j for j, o in enumerate(keep)}; N = [N[i] for i in keep]
+    for n in N: n["k"] = [idx[k] for k in n["k"]]; n["p"] = idx.get(n["p"], -1)
     for n, r in zip(N, pool.map(threat, [n['b'].fen() for n in N], chunksize=4)):
         if r: n['th'] = r
     pool.close(); out = []
