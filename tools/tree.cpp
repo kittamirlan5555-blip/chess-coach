@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 struct Node { int par; char mv[8]; unsigned n, w, d, b; };
-static const char *ROOT[] = {"e4 c6", "e4 e5 Nf3", "e4 c5 c3", "e4 e6 d4 d5", "e4 d5 exd5", "e4 d6 d4", "e4 g6 d4", "e4 Nf6 e5", "d4 d5", nullptr};
+static const char *ROOT[] = {"e4 c6", "e4 e5 Nf3", "e4 c5 c3", "e4 e6 d4 d5", "e4 d5 exd5", "e4 d6 d4", "e4 g6 d4", "e4 Nf6 e5", "d4 d5", "e4 c5 d4", "d4 e5", nullptr};
 int main(int ac, char **av) {
   const long MAXG = atol(av[1]); const int MAXS = atoi(av[2]), MINN = ac > 3 ? atoi(av[3]) : 25; time_t t0 = time(0);
   static char in[1 << 24]; setvbuf(stdin, in, _IOFBF, sizeof in);
